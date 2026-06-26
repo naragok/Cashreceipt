@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>현장 경비 사용 내역서 (법인카드 & 개인경비)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        /* 인쇄 시 레이아웃 조정 */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+        /* 드래그 앤 드롭 하이라이트 효과 */
+        .drag-over {
+            border-color: #4f46e5 !important;
+            background-color: #e0e7ff !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-indigo-900 text-white shadow-md no-print">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <i class="fa-solid fa-file-invoice-dollar text-2xl text-yellow-400"></i>
+                <h1 class="text-xl font-bold tracking-tight">현장 경비 사용 내역서 시스템 <span class="text-xs font-normal text-indigo-200">(법인카드 & 개인경비 정산용)</span></h1>
+            </div>
+            <div class="flex items-center space-x-4 text-sm text-indigo-200">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-regular fa-calendar-check"></i>
+                    <span id="current-date-display"></span>
+                </div>
+                <span class="bg-indigo-800 px-2 py-1 rounded text-xs text-yellow-300 font-bold">PRO 실무자 마스터 에디션 v2.0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 (좌/우 UI) -->
+    <main class="flex-grow max-w-7xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- ================= 왼쪽 영역: 입력 및 관리 (5/12) ================= -->
+        <section class="lg:col-span-5 space-y-6 no-print">
+            
+            <!-- 1. 아카이빙 통합 보관함 및 기본 설정 카드 -->
+            <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200 space-y-4">
+                <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-box-archive text-indigo-600"></i>
+                        <h2 class="font-bold text-slate-700">1. 정산서 통합 보관함 및 설정</h2>
+                    </div>
+                    <span id="autosave-status" class="text-[11px] text-emerald-600 font-semibold flex items-center">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1 animate-pulse"></i> 실시간 자동저장
+                    </span>
+                </div>
+
+                <!-- 아카이브 멀티 현장/월 전환기 -->
+                <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
+                    <label class="block text-xs font-bold text-indigo-900">
+                        <i class="fa-solid fa-folder-open mr-1"></i>보관함에서 정산서 불러오기
+                    </label>
+                    <div class="flex space-x-2">
+                        <select id="archive-selector" onchange="loadSelectedArchive()" class="flex-grow px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-indigo-500 outline-none">
+                            <option value="">-- 보관함이 비어있습니다 --</option>
+                        </select>
+                        <button onclick="saveCurrentToArchive()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center transition shrink-0 shadow-sm">
+                            <i class="fa-solid fa-bookmark mr-1"></i>현재 정산 마감/보관
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">회사명</label>
+                        <input type="text" id="company-name" value="(주)현대건설산업" 
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                               placeholder="회사명 입력" oninput="saveDataToLocalStorage()">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">현장명</label>
+                        <input type="text" id="site-name" value="용인 신갈 아파트 신축공사" 
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition"
+                               placeholder="현장명 입력" oninput="saveDataToLocalStorage()">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1 font-semibold">대상 연도</label>
+                        <select id="target-year" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none" onchange="saveDataToLocalStorage()">
+                            <option value="2026" selected>2026년</option>
+                            <option value="2025">2025년</option>
+                            <option value="2024">2024년</option>
+                            <option value="2023">2023년</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1 font-semibold">대상 월</label>
+                        <select id="target-month" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none" onchange="saveDataToLocalStorage()">
+                            <option value="01">1월</option>
+                            <option value="02">2월</option>
+                            <option value="03">3월</option>
+                            <option value="04">4월</option>
+                            <option value="05">5월</option>
+                            <option value="06" selected>6월</option>
+                            <option value="07">7월</option>
+                            <option value="08">8월</option>
+                            <option value="09">9월</option>
+                            <option value="10">10월</option>
+                            <option value="11">11월</option>
+                            <option value="12">12월</option>
+                        </select>
+                    </div>
+                    <div class="col-span-2">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block text-xs font-bold text-slate-700">당월 지출 예산 한도 (원)</label>
+                            <span id="budget-status-badge" class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">예산 충분</span>
+                        </div>
+                        <input type="number" id="monthly-budget" value="1000000" 
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                               placeholder="예산 금액 입력 (숫자만)" oninput="handleBudgetChange()">
+                        
+                        <!-- 예산 소진 현황 진행 바 -->
+                        <div class="mt-2">
+                            <div class="flex justify-between text-[10px] text-slate-500 mb-1">
+                                <span>예산 소진율</span>
+                                <span id="budget-percentage-text">0% (0원 / 1,000,000원)</span>
+                            </div>
+                            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                                <div id="budget-progress-bar" class="bg-indigo-600 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 경비 내역 입력 폼 카드 -->
+            <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200">
+                <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-keyboard text-indigo-600"></i>
+                        <h2 class="font-bold text-slate-700" id="form-title">2. 경비 내역 추가</h2>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <!-- 실무자 꿀기능: 엑셀 복사 붙여넣기 모달 열기 버튼 -->
+                        <button type="button" onclick="openExcelPasteModal()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded border border-indigo-200 font-bold flex items-center transition">
+                            <i class="fa-solid fa-file-import mr-1"></i>엑셀 일괄 등록
+                        </button>
+                        <button type="button" id="btn-reset-form" class="text-xs text-slate-400 hover:text-indigo-600 hidden">
+                            <i class="fa-solid fa-rotate-left"></i> 입력초기화
+                        </button>
+                    </div>
+                </div>
+
+                <form id="expense-form" class="space-y-4">
+                    <input type="hidden" id="edit-index" value="-1">
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 mb-1">사용 일자</label>
+                            <input type="date" id="expense-date" required
+                                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 mb-1">구분 (계정과목)</label>
+                            <select id="expense-category" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                                <option value="식대">식대 (야근/특근식)</option>
+                                <option value="소모품비">소모품비</option>
+                                <option value="여비교통비">여비교통비 (유류비/통행료)</option>
+                                <option value="지급임차료">지급임차료</option>
+                                <option value="도서인쇄비">도서인쇄비</option>
+                                <option value="회의비">회의비</option>
+                                <option value="복리후생비">복리후생비</option>
+                                <option value="기타">기타 경비</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">사용처 (가맹점명)</label>
+                        <input type="text" id="expense-merchant" placeholder="예: 시골밥상, 현대오일뱅크" required
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <div class="flex justify-between items-center mb-1">
+                                <label class="block text-xs font-medium text-slate-500">금액 (원)</label>
+                                <!-- 실무자 필수: 부가세 계산 토글 옵션 (기본 체크 설정됨) -->
+                                <label class="inline-flex items-center text-[10px] text-indigo-600 font-bold cursor-pointer">
+                                    <input type="checkbox" id="vat-split-toggle" checked class="mr-1 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" onchange="calculateVATPreview()">
+                                    부가세 10% 자동분리
+                                </label>
+                            </div>
+                            <input type="number" id="expense-amount" placeholder="숫자만 입력" required
+                                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                   oninput="calculateVATPreview()">
+                            <p id="vat-calc-preview" class="text-[10px] text-slate-400 mt-1 hidden">공급가: -원 / 부가세: -원</p>
+                        </div>
+                        <div>
+                            <!-- 결제 구분 선택 필드 -->
+                            <label class="block text-xs font-medium text-slate-500 mb-1">결제 구분</label>
+                            <select id="expense-paytype" onchange="handlePayTypeChange()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                                <option value="corp" selected>법인카드</option>
+                                <option value="personal">개인 경비 (환급 청구)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 법인카드 입력 영역 -->
+                    <div id="corp-card-container">
+                        <label class="block text-xs font-medium text-slate-500 mb-1">카드 번호 (말미 4자리)</label>
+                        <input type="text" id="expense-card" placeholder="예: 4521" maxlength="4"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        
+                        <!-- 자주 쓰는 카드 퀵 선택 영역 -->
+                        <div class="mt-1 flex items-center space-x-1">
+                            <span class="text-[10px] text-slate-400">단축선택:</span>
+                            <button type="button" onclick="quickSelectCard('1004')" class="text-[10px] px-1 bg-slate-100 hover:bg-slate-200 rounded text-slate-600 border">1004</button>
+                            <button type="button" onclick="quickSelectCard('7788')" class="text-[10px] px-1 bg-slate-100 hover:bg-slate-200 rounded text-slate-600 border">7788</button>
+                            <button type="button" onclick="quickSelectCard('4321')" class="text-[10px] px-1 bg-slate-100 hover:bg-slate-200 rounded text-slate-600 border">4321</button>
+                        </div>
+                    </div>
+
+                    <!-- 개인 경비 환급 상세 입력 영역 (지출자명 & 입금계좌번호) -->
+                    <div id="personal-refund-container" class="hidden grid grid-cols-2 gap-3 bg-indigo-50 p-3 rounded-lg border border-indigo-100">
+                        <div>
+                            <label class="block text-xs font-bold text-indigo-900 mb-1">지출자 성명</label>
+                            <input type="text" id="expense-person" placeholder="예: 홍길동"
+                                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-indigo-900 mb-1">환급 계좌 정보</label>
+                            <input type="text" id="expense-account" placeholder="예: 국민 123-456-789"
+                                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">비고 (사용 목적 및 참석자)</label>
+                        <input type="text" id="expense-note" placeholder="예: 야간 당직자 식대 (홍길동 외 2명)"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+
+                    <!-- 영수증 사진 첨부 및 드래그앤드롭 영역 -->
+                    <div id="drop-zone" class="bg-slate-50 p-4 rounded-lg border-2 border-dashed border-slate-300 transition-colors duration-200 text-center cursor-pointer hover:bg-slate-100">
+                        <label class="block text-xs font-bold text-slate-600 mb-2 pointer-events-none">
+                            <i class="fa-solid fa-cloud-arrow-up text-indigo-500 text-lg mb-1 block"></i>
+                            영수증 사진 드래그 & 드롭 또는 클릭하여 업로드
+                        </label>
+                        <div class="flex items-center justify-center space-x-2 pointer-events-none">
+                            <input type="file" id="expense-receipt" accept="image/*" class="hidden">
+                            <span id="file-name-display" class="text-xs text-slate-400 truncate max-w-[220px]">선택된 파일 없음</span>
+                        </div>
+                        <!-- 등록한 영수증 임시 미리보기 -->
+                        <div id="receipt-preview-container" class="mt-3 hidden flex justify-center">
+                            <div class="relative inline-block">
+                                <img id="receipt-preview-img" src="" alt="영수증 미리보기" class="h-24 w-auto rounded border-2 border-white shadow object-cover">
+                                <button type="button" id="btn-remove-receipt" class="absolute -top-2 -right-2 bg-red-500 hover:bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs shadow">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="btn-submit" 
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm shadow transition duration-200 flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-plus"></i>
+                        <span id="btn-submit-text">내역 추가하기</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- 3. 데이터 일괄 작업 및 백업 카드 -->
+            <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span class="text-xs font-bold text-slate-700">3. 데이터 백업 및 데이터 관리</span>
+                    <button onclick="confirmClearAll()" class="text-xs text-red-500 hover:text-red-700 font-medium">
+                        <i class="fa-solid fa-trash-can mr-1"></i>전체 삭제
+                    </button>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="exportStateToJSON()" class="bg-slate-800 hover:bg-slate-900 text-white py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center transition">
+                        <i class="fa-solid fa-download mr-1.5 text-yellow-400"></i> 내역 백업 (JSON)
+                    </button>
+                    <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center cursor-pointer border text-center transition">
+                        <i class="fa-solid fa-upload mr-1.5 text-indigo-600"></i> 내역 복구 (JSON)
+                        <input type="file" id="import-json-file" accept=".json" class="hidden" onchange="importStateFromJSON(event)">
+                    </label>
+                </div>
+                <div class="flex justify-between items-center text-[10px] text-slate-400">
+                    <span>* 로컬 보관함에 아카이빙된 데이터는 브라우저를 꺼도 영구 유지됩니다.</span>
+                    <button id="btn-load-demo" class="text-indigo-600 hover:underline font-bold">샘플 데이터</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= 오른쪽 영역: 리스트 및 명세서 프리뷰 (7/12) ================= -->
+        <section class="lg:col-span-7 flex flex-col space-y-6">
+            
+            <!-- 상단 액션 바 (인쇄 / 엑셀 다운로드 / 필터) -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 no-print space-y-3">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                    <!-- 실무 꿀기능: 양식 전환 스위치 (내역서 vs 지출결의서) -->
+                    <div class="flex bg-slate-100 p-1 rounded-lg border text-xs">
+                        <button onclick="changeFormLayout('report')" id="btn-layout-report" class="px-3 py-1.5 rounded-md font-bold transition-all bg-white text-indigo-900 shadow">
+                            <i class="fa-solid fa-table-list mr-1"></i>사용 내역서
+                        </button>
+                        <button onclick="changeFormLayout('resolution')" id="btn-layout-resolution" class="px-3 py-1.5 rounded-md font-bold transition-all text-slate-600 hover:text-indigo-900">
+                            <i class="fa-solid fa-file-signature mr-1"></i>지출 결의서
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 w-full sm:w-auto justify-end">
+                        <button onclick="downloadCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center transition shadow-sm">
+                            <i class="fa-solid fa-file-excel mr-1.5"></i> Excel 저장
+                        </button>
+                        <button onclick="triggerPrintWithOption()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center transition shadow-sm">
+                            <i class="fa-solid fa-print mr-1.5"></i> 명세서 인쇄 (PDF)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 실무 최적화: 계정과목별 실시간 통계 분석 패널 -->
+                <div id="stats-panel" class="bg-indigo-50 border border-indigo-100 p-3.5 rounded-xl">
+                    <h4 class="text-xs font-bold text-indigo-900 mb-2.5 flex items-center">
+                        <i class="fa-solid fa-chart-pie mr-1"></i> 선택된 범위 내 계정과목별 지출 비율 분석
+                    </h4>
+                    <div id="stats-bars" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
+                        <!-- JS에서 카테고리별 누계 금액과 그래프가 동적으로 그려집니다 -->
+                    </div>
+                </div>
+
+                <!-- 검색 및 필터 패널 (실무 최적화) -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="filter-search" oninput="renderExpenses()"
+                               class="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-indigo-500 outline-none" 
+                               placeholder="가맹점/비고 실시간 검색...">
+                    </div>
+                    <div>
+                        <select id="filter-category" onchange="renderExpenses()"
+                                class="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white focus:ring-1 focus:ring-indigo-500 outline-none">
+                            <option value="">-- 전체 계정과목 필터 --</option>
+                            <option value="식대">식대</option>
+                            <option value="소모품비">소모품비</option>
+                            <option value="여비교통비">여비교통비</option>
+                            <option value="지급임차료">지급임차료</option>
+                            <option value="도서인쇄비">도서인쇄비</option>
+                            <option value="회의비">회의비</option>
+                            <option value="복리후생비">복리후생비</option>
+                            <option value="기타">기타</option>
+                        </select>
+                    </div>
+                    <!-- 실무 꿀기능: 월별 필터 토글 스위치 -->
+                    <div class="flex items-center justify-end">
+                        <label class="inline-flex items-center text-xs font-bold text-indigo-700 cursor-pointer bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-100 hover:bg-indigo-100 transition w-full justify-center sm:justify-end">
+                            <input type="checkbox" id="filter-period-toggle" checked onchange="renderExpenses()" class="mr-2 rounded text-indigo-600 focus:ring-indigo-500">
+                            선택한 정산월 내역만 필터링
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 실제 인쇄 및 출력 포맷 (A4 종횡 비율을 고려한 스타일 구성) -->
+            <div id="print-area" class="bg-white rounded-xl shadow-md border border-slate-300 p-6 md:p-8 space-y-6 min-h-[842px] flex flex-col justify-between">
+                
+                <!-- 동적으로 변경될 명세서 영역 -->
+                <div id="print-content-wrapper">
+                    <!-- JS에 의해 'report'(사용내역서) 또는 'resolution'(지출결의서) 양식이 그려집니다 -->
+                </div>
+
+                <!-- 명세서 하단 안내문구 -->
+                <div class="mt-12 text-[10px] text-slate-400 border-t border-slate-200 pt-4 flex justify-between items-center no-print">
+                    <span>* 본 내역서는 법인카드 결제 영수증 및 개인 경비 지출 명세를 성실히 취합하여 작성되었습니다.</span>
+                    <span class="font-semibold text-slate-500">인쇄일자: <span id="print-date-stamp"></span></span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ================= 실무자용 엑셀 일괄 등록용 모달 (Modal) ================= -->
+    <div id="excel-paste-modal" class="fixed inset-0 bg-slate-900 bg-opacity-60 flex items-center justify-center z-50 p-4 hidden no-print">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                <h3 class="font-bold text-slate-800 text-base flex items-center">
+                    <i class="fa-solid fa-file-excel text-emerald-600 mr-2 text-xl"></i>
+                    엑셀(Excel) 일괄 복사-붙여넣기 등록
+                </h3>
+                <button onclick="closeExcelPasteModal()" class="text-slate-400 hover:text-slate-600 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <p class="text-xs text-slate-500 leading-relaxed">
+                엑셀이나 한글 표에서 데이터를 복사하여 아래 영역에 붙여넣으세요.<br>
+                <strong>입력 규칙(열 순서):</strong> <span class="bg-slate-100 px-1 py-0.5 rounded text-indigo-700 font-semibold font-mono">사용일자 | 계정과목 | 가맹점명 | 금액 | 카드번호 | 비고 | 결제구분(법인/개인) | 지출자명 | 입금계좌</span><br>
+                <span class="text-red-500">* 각 컬럼은 탭(Tab) 또는 공백으로 구분되어야 합니다.</span>
+            </p>
+
+            <textarea id="excel-paste-textarea" rows="6" 
+                      class="w-full border border-slate-300 rounded-lg p-3 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder="여기에 복사한 데이터를 붙여넣으세요 (Ctrl+V)&#10;예시:&#10;2026-06-15	식대	시골밥상	45000	4321	특근저녁식사	법인&#10;2026-06-16	여비교통비	용인주유소	50000	-	현장차량 주유	개인	홍길동	국민 123-456-789"></textarea>
+
+            <div class="flex justify-end space-x-2 pt-2">
+                <button onclick="closeExcelPasteModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition">취소</button>
+                <button onclick="processExcelPaste()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center transition">
+                    <i class="fa-solid fa-file-circle-plus mr-1.5"></i>일괄 등록 실행
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 커스텀 확인(Confirm) 모달 UI (alert 배제용) ================= -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900 bg-opacity-60 flex items-center justify-center z-50 p-4 hidden no-print">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i id="confirm-modal-icon" class="fa-solid fa-circle-exclamation"></i>
+            </div>
+            <div>
+                <h3 id="confirm-modal-title" class="font-bold text-slate-800 text-base">동작을 계속하시겠습니까?</h3>
+                <p id="confirm-modal-message" class="text-xs text-slate-500 mt-1 leading-relaxed">이 변경 사항은 복구할 수 없습니다.</p>
+            </div>
+            <div class="flex justify-center space-x-2 pt-2">
+                <button id="confirm-modal-btn-cancel" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition">아니오</button>
+                <button id="confirm-modal-btn-ok" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition">예, 계속합니다</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 커스텀 알림 레이어 (toast 알림) -->
+    <div id="custom-alert" class="fixed top-5 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg z-50 flex items-center space-x-2 opacity-0 transition-opacity duration-300 pointer-events-none no-print">
+        <i class="fa-solid fa-circle-info text-yellow-400"></i>
+        <span id="alert-message">알림 메시지입니다.</span>
+    </div>
+
+    <!-- 하단 푸터 -->
+    <footer class="bg-slate-100 border-t border-slate-200 py-4 mt-8 no-print text-center text-xs text-slate-500">
+        <p>© 2026 현장 경비 사용 내역서 시스템 (PRO). All rights reserved.</p>
+    </footer>
+
+    <!-- 자바스크립트 로직 -->
+    <script>
+        // 전역 상태 데이터 관리
+        let expenses = [];
+        let tempReceiptBase64 = ""; // 임시 업로드된 영수증 base64 이미지 데이터
+        let currentSort = { field: 'date', direction: 'asc' }; // 정렬 상태 보존용
+        let currentFormLayout = "report"; // 기본 출력 템플릿 양식 ('report' 또는 'resolution')
+        let archives = []; // 정산 보관함 목록
+
+        // DOM 요소 로드 후 실행
+        document.addEventListener('DOMContentLoaded', () => {
+            initApp();
+            initDragAndDrop();
+            loadSavedData(); // 로컬스토리지 복구 우선 시도
+            loadArchivesList(); // 정산 아카이브 리스트 로드
+        });
+
+        // 어플리케이션 초기화
+        function initApp() {
+            // 오늘 날짜 및 정산 년월 기본 세팅
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            
+            document.getElementById('current-date-display').textContent = `${year}년 ${month}월 ${String(today.getDate()).padStart(2, '0')}일 현재`;
+            document.getElementById('print-date-stamp').textContent = `${year}-${month}-${String(today.getDate()).padStart(2, '0')}`;
+            document.getElementById('expense-date').value = today.toISOString().substring(0, 10);
+            
+            // 메타정보 양방향 바인딩 이벤트 리스너 등록
+            bindMetaFields();
+
+            // 폼 이벤트 리스너
+            const form = document.getElementById('expense-form');
+            form.addEventListener('submit', handleFormSubmit);
+
+            const resetFormBtn = document.getElementById('btn-reset-form');
+            resetFormBtn.addEventListener('click', resetForm);
+
+            const demoBtn = document.getElementById('btn-load-demo');
+            demoBtn.addEventListener('click', loadDemoData);
+
+            // 일반 파일 클릭 업로드 핸들러
+            const fileInput = document.getElementById('expense-receipt');
+            fileInput.addEventListener('change', handleFileSelect);
+
+            const removeReceiptBtn = document.getElementById('btn-remove-receipt');
+            removeReceiptBtn.addEventListener('click', () => {
+                resetReceiptField();
+            });
+
+            // 초기 부가세 가이드라인 및 결제 변경 제어 실행
+            calculateVATPreview();
+            handlePayTypeChange();
+        }
+
+        // 결제구분 변경 시 UI 가이드라인 동적 조절
+        function handlePayTypeChange() {
+            const payType = document.getElementById('expense-paytype').value;
+            const corpContainer = document.getElementById('corp-card-container');
+            const personalContainer = document.getElementById('personal-refund-container');
+
+            if (payType === 'corp') {
+                corpContainer.classList.remove('hidden');
+                personalContainer.classList.add('hidden');
+            } else {
+                corpContainer.classList.add('hidden');
+                personalContainer.classList.remove('hidden');
+            }
+        }
+
+        // 드래그 앤 드롭 영역 이벤트 초기화
+        function initDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+
+            // 드래그 구역 클릭 시 파일선택기 실행
+            dropZone.addEventListener('click', (e) => {
+                if(e.target.id !== 'btn-remove-receipt' && !document.getElementById('btn-remove-receipt').contains(e.target)) {
+                    document.getElementById('expense-receipt').click();
+                }
+            });
+
+            // 드래그 오버 시 클래스 부여
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.add('drag-over');
+                }, false);
+            });
+
+            // 드래그 탈출 시 클래스 제거
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.remove('drag-over');
+                }, false);
+            });
+
+            // 드롭했을 때 파일 처리
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if(files.length > 0) {
+                    processFile(files[0]);
+                }
+            }, false);
+        }
+
+        // 파일 첨부 입력 시 처리
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) {
+                processFile(file);
+            }
+        }
+
+        // 실제 파일 객체 처리 함수
+        function processFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showToast("이미지 형식의 영수증 파일만 첨부할 수 있습니다.");
+                return;
+            }
+
+            const fileDisplay = document.getElementById('file-name-display');
+            const previewContainer = document.getElementById('receipt-preview-container');
+            const previewImg = document.getElementById('receipt-preview-img');
+
+            fileDisplay.textContent = file.name;
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                tempReceiptBase64 = event.target.result;
+                previewImg.src = tempReceiptBase64;
+                previewContainer.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 임시 영수증 필드 초기화
+        function resetReceiptField() {
+            document.getElementById('expense-receipt').value = "";
+            document.getElementById('file-name-display').textContent = "선택된 파일 없음";
+            document.getElementById('receipt-preview-container').classList.add('hidden');
+            document.getElementById('receipt-preview-img').src = "";
+            tempReceiptBase64 = "";
+        }
+
+        // 기본 메타정보 실시간 바인딩
+        function bindMetaFields() {
+            const companyInput = document.getElementById('company-name');
+            const siteInput = document.getElementById('site-name');
+            const yearSelect = document.getElementById('target-year');
+            const monthSelect = document.getElementById('target-month');
+
+            const updateView = () => {
+                const companyVal = companyInput.value || '미정';
+                const siteVal = siteInput.value || '미정';
+                const periodVal = `${yearSelect.value}년 ${monthSelect.value}월`;
+
+                // 상단 텍스트 및 테이블 외부 표시 실시간 갱신
+                const viewCompanyEl = document.getElementById('view-company');
+                const viewSiteEl = document.getElementById('view-site');
+                const viewPeriodEl = document.getElementById('view-period');
+                const titleDisplayEl = document.getElementById('receipt-title-display');
+
+                if (viewCompanyEl) viewCompanyEl.textContent = companyVal;
+                if (viewSiteEl) viewSiteEl.textContent = siteVal;
+                if (viewPeriodEl) viewPeriodEl.textContent = periodVal;
+                if (titleDisplayEl) titleDisplayEl.textContent = `${monthSelect.value}월 현장 경비 사용 내역서`;
+            };
+
+            companyInput.addEventListener('input', updateView);
+            siteInput.addEventListener('input', updateView);
+            
+            // 년/월이 바뀔 때 명세서 출력 데이터도 즉시 재필터링되도록 리랜더링 호출 연동
+            yearSelect.addEventListener('change', () => { updateView(); renderExpenses(); });
+            monthSelect.addEventListener('change', () => { updateView(); renderExpenses(); });
+
+            updateView();
+        }
+
+        // 실무 편의: 부가세 자동계산 및 미리보기
+        function calculateVATPreview() {
+            const isToggleOn = document.getElementById('vat-split-toggle').checked;
+            const amountInput = document.getElementById('expense-amount').value;
+            const previewBox = document.getElementById('vat-calc-preview');
+
+            if (isToggleOn && amountInput > 0) {
+                const total = parseInt(amountInput);
+                const vat = Math.round(total / 11);
+                const supply = total - vat;
+
+                previewBox.textContent = `공급가: ${formatNumber(supply)}원 / 부가세: ${formatNumber(vat)}원`;
+                previewBox.classList.remove('hidden');
+            } else {
+                previewBox.classList.add('hidden');
+            }
+        }
+
+        // 폼 제출 처리 (추가 또는 수정)
+        function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const editIndex = parseInt(document.getElementById('edit-index').value);
+            const date = document.getElementById('expense-date').value;
+            const category = document.getElementById('expense-category').value;
+            const merchant = document.getElementById('expense-merchant').value;
+            const amount = parseInt(document.getElementById('expense-amount').value);
+            const payType = document.getElementById('expense-paytype').value;
+            const card = document.getElementById('expense-card').value || '';
+            const person = document.getElementById('expense-person').value.trim();
+            const account = document.getElementById('expense-account').value.trim();
+            let note = document.getElementById('expense-note').value;
+
+            // 부가세 자동 분리 옵션이 체크되어 있다면 비고에 자동 주석 추가
+            const isVatToggleOn = document.getElementById('vat-split-toggle').checked;
+            if (isVatToggleOn && amount > 0) {
+                const vat = Math.round(amount / 11);
+                const supply = amount - vat;
+                const vatPrefix = `[공급가: ${formatNumber(supply)} / 세액: ${formatNumber(vat)}] `;
+                
+                if (!note.startsWith('[공급가:')) {
+                    note = vatPrefix + note;
+                }
+            }
+
+            const expenseData = {
+                date,
+                category,
+                merchant,
+                amount,
+                payType, // 'corp' (법인카드) 또는 'personal' (개인경비)
+                card: payType === 'corp' ? card : '',
+                person: payType === 'personal' ? person : '',
+                account: payType === 'personal' ? account : '',
+                note,
+                receipt: tempReceiptBase64, // 업로드된 영수증 base64 이미지
+                rotation: 0 // 회전 정보 추가 (0, 90, 180, 270)
+            };
+
+            if (editIndex > -1) {
+                // 수정 시 기존 영수증이 있고 새로 올린 게 없다면 기존 영수증과 회전 정보 유지
+                const original = expenses[editIndex];
+                if (!tempReceiptBase64 && original.receipt) {
+                    expenseData.receipt = original.receipt;
+                    expenseData.rotation = original.rotation || 0;
+                }
+                expenses[editIndex] = expenseData;
+                showToast("경비 내역이 수정되었습니다.");
+            } else {
+                expenses.push(expenseData);
+                showToast("새로운 경비 내역이 등록되었습니다.");
+            }
+
+            renderExpenses();
+            resetForm();
+            saveDataToLocalStorage(); // 자동 저장
+        }
+
+        // 폼 초기화
+        function resetForm() {
+            document.getElementById('expense-form').reset();
+            document.getElementById('edit-index').value = "-1";
+            document.getElementById('btn-submit-text').textContent = "내역 추가하기";
+            document.getElementById('form-title').textContent = "2. 경비 내역 추가";
+            document.getElementById('btn-reset-form').classList.add('hidden');
+            document.getElementById('vat-calc-preview').classList.add('hidden');
+            
+            const today = new Date();
+            document.getElementById('expense-date').value = today.toISOString().substring(0, 10);
+            
+            resetReceiptField();
+            // 리셋 후에도 부가세 자동분리는 기본 체크 상태를 보존
+            document.getElementById('vat-split-toggle').checked = true;
+            handlePayTypeChange();
+        }
+
+        // 자주 쓰는 카드 클릭 셀렉터
+        function quickSelectCard(cardNumber) {
+            document.getElementById('expense-card').value = cardNumber;
+        }
+
+        // 정렬 상태 변경 컨트롤러 (인터랙티브 정렬용)
+        function toggleSort(field) {
+            if (currentSort.field === field) {
+                currentSort.direction = currentSort.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                currentSort.field = field;
+                currentSort.direction = 'asc';
+            }
+            updateSortIcons();
+            renderExpenses();
+        }
+
+        // 정렬 화살표 아이콘 동적 갱신
+        function updateSortIcons() {
+            const fields = ['date', 'amount'];
+            fields.forEach(f => {
+                const iconSpan = document.getElementById(`sort-icon-${f}`);
+                if (!iconSpan) return;
+
+                if (currentSort.field === f) {
+                    if (currentSort.direction === 'asc') {
+                        iconSpan.innerHTML = `<i class="fa-solid fa-sort-up text-indigo-600"></i>`;
+                    } else {
+                        iconSpan.innerHTML = `<i class="fa-solid fa-sort-down text-indigo-600"></i>`;
+                    }
+                } else {
+                    iconSpan.innerHTML = `<i class="fa-solid fa-sort text-slate-300"></i>`;
+                }
+            });
+        }
+
+        // 폼 양식 스위칭 (사용내역서 vs 지출결의서)
+        function changeFormLayout(layoutType) {
+            currentFormLayout = layoutType;
+            
+            const btnReport = document.getElementById('btn-layout-report');
+            const btnResolution = document.getElementById('btn-layout-resolution');
+
+            if (layoutType === 'report') {
+                btnReport.className = "px-3 py-1.5 rounded-md font-bold transition-all bg-white text-indigo-900 shadow";
+                btnResolution.className = "px-3 py-1.5 rounded-md font-bold transition-all text-slate-600 hover:text-indigo-900";
+            } else {
+                btnResolution.className = "px-3 py-1.5 rounded-md font-bold transition-all bg-white text-indigo-900 shadow";
+                btnReport.className = "px-3 py-1.5 rounded-md font-bold transition-all text-slate-600 hover:text-indigo-900";
+            }
+
+            renderExpenses();
+        }
+
+        // 수정 시 데이터 매핑
+        function editExpense(index) {
+            const item = expenses[index];
+            if (!item) return;
+
+            document.getElementById('edit-index').value = index;
+            document.getElementById('expense-date').value = item.date;
+            document.getElementById('expense-category').value = item.category;
+            document.getElementById('expense-merchant').value = item.merchant;
+            document.getElementById('expense-amount').value = item.amount;
+            document.getElementById('expense-paytype').value = item.payType || 'corp';
+            
+            handlePayTypeChange(); // UI 구조 갱신
+
+            document.getElementById('expense-card').value = item.card || '';
+            document.getElementById('expense-person').value = item.person || '';
+            document.getElementById('expense-account').value = item.account || '';
+            
+            // 공급가 및 비고 주석 제거 후 순수 비고만 매핑 처리
+            let cleanedNote = item.note || '';
+            if (cleanedNote.startsWith('[공급가:')) {
+                cleanedNote = cleanedNote.replace(/^\[공급가:[^\]]+\]\s*/, '');
+            }
+            document.getElementById('expense-note').value = cleanedNote;
+
+            // 영수증 데이터 복사
+            if (item.receipt) {
+                tempReceiptBase64 = item.receipt;
+                document.getElementById('receipt-preview-img').src = item.receipt;
+                document.getElementById('receipt-preview-container').classList.remove('hidden');
+                document.getElementById('file-name-display').textContent = "기존 등록 영수증 이미지";
+            } else {
+                resetReceiptField();
+            }
+
+            document.getElementById('btn-submit-text').textContent = "내역 수정 완료";
+            document.getElementById('form-title').textContent = `2. No.${index+1} 내역 편집`;
+            document.getElementById('btn-reset-form').classList.remove('hidden');
+
+            calculateVATPreview();
+            
+            // 화면 스크롤 업 (모바일 사용자 편의)
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 경비 내역 목록 렌더링 (양식 분류 및 필터 가공 포함)
+        function renderExpenses() {
+            const filterSearchVal = document.getElementById('filter-search').value.toLowerCase().trim();
+            const filterCategoryVal = document.getElementById('filter-category').value;
+            const filterPeriodVal = document.getElementById('filter-period-toggle').checked;
+            const targetYear = document.getElementById('target-year').value;
+            const targetMonth = document.getElementById('target-month').value;
+
+            // 데이터 정렬 적용
+            expenses.sort((a, b) => {
+                let comparison = 0;
+                if (currentSort.field === 'date') {
+                    comparison = new Date(a.date) - new Date(b.date);
+                } else if (currentSort.field === 'amount') {
+                    comparison = a.amount - b.amount;
+                }
+                return currentSort.direction === 'asc' ? comparison : -comparison;
+            });
+
+            // 필터링 적용
+            const filteredExpenses = expenses.filter(item => {
+                const matchesCategory = filterCategoryVal === "" || item.category === filterCategoryVal;
+                const matchesSearch = filterSearchVal === "" || 
+                                     item.merchant.toLowerCase().includes(filterSearchVal) || 
+                                     (item.person && item.person.toLowerCase().includes(filterSearchVal)) ||
+                                     (item.note && item.note.toLowerCase().includes(filterSearchVal));
+                
+                let matchesPeriod = true;
+                if (filterPeriodVal) {
+                    const periodPrefix = `${targetYear}-${targetMonth}`;
+                    matchesPeriod = item.date.startsWith(periodPrefix);
+                }
+
+                return matchesCategory && matchesSearch && matchesPeriod;
+            });
+
+            // 현재 설정된 폼 타입에 따라 템플릿 분기 처리
+            const printWrapper = document.getElementById('print-content-wrapper');
+            
+            // 합계 계산 분리 [법인카드합산 vs 개인정산금액합산]
+            let totalAmount = 0;
+            let corpAmountSum = 0;
+            let personalAmountSum = 0;
+
+            // 개인별 송금 정산 집계 맵 구성
+            const personalSummary = {};
+
+            filteredExpenses.forEach(item => {
+                totalAmount += item.amount;
+                if (item.payType === 'personal') {
+                    personalAmountSum += item.amount;
+                    
+                    // 지출자 단위 계좌 정보 그룹화
+                    const nameKey = item.person || '미기입';
+                    if (!personalSummary[nameKey]) {
+                        personalSummary[nameKey] = {
+                            amount: 0,
+                            account: item.account || '계좌 정보 없음'
+                        };
+                    }
+                    personalSummary[nameKey].amount += item.amount;
+                } else {
+                    corpAmountSum += item.amount;
+                }
+            });
+
+            // 실무자 카운트 변수 선언
+            let renderedCount = 0;
+
+            if (currentFormLayout === 'report') {
+                // 기존 '사용내역서' 양식 그리기
+                printWrapper.innerHTML = `
+                    <div class="flex justify-between items-start border-b-2 border-indigo-900 pb-4">
+                        <div>
+                            <h2 class="text-2xl md:text-3xl font-black tracking-widest text-slate-800" id="receipt-title-display">
+                                ${targetMonth}월 현장 경비 사용 내역서
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-1">법인카드 정산 및 개인 실비 청구 통합형</p>
+                        </div>
+                        
+                        <!-- 결재란 -->
+                        <div class="flex border border-slate-400 text-center text-xs text-slate-700 bg-white">
+                            <div class="w-10 bg-slate-100 flex items-center justify-center font-bold border-r border-slate-400 p-1">결<br>재</div>
+                            <div class="w-16 border-r border-slate-400">
+                                <div class="bg-slate-50 py-0.5 border-b border-slate-400 font-medium">담당</div>
+                                <div class="h-10"></div>
+                            </div>
+                            <div class="w-16 border-r border-slate-400">
+                                <div class="bg-slate-50 py-0.5 border-b border-slate-400 font-medium">검토</div>
+                                <div class="h-10"></div>
+                            </div>
+                            <div class="w-16">
+                                <div class="bg-slate-50 py-0.5 border-b border-slate-400 font-medium">현장소장</div>
+                                <div class="h-10"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 문서 메타 정보 -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-lg text-xs mt-4 border border-slate-200">
+                        <div><span class="text-slate-400 font-medium mr-1">회사명:</span> <span id="view-company" class="font-bold text-slate-700">${document.getElementById('company-name').value || '미정'}</span></div>
+                        <div><span class="text-slate-400 font-medium mr-1">현장명:</span> <span id="view-site" class="font-bold text-slate-700">${document.getElementById('site-name').value || '미정'}</span></div>
+                        <div><span class="text-slate-400 font-medium mr-1">정산년월:</span> <span id="view-period" class="font-bold text-slate-700">${targetYear}년 ${targetMonth}월</span></div>
+                        <div class="text-right md:text-left"><span class="text-slate-400 font-medium mr-1">출력 대상 건수:</span> <span id="view-count" class="font-bold text-indigo-600">${filteredExpenses.length} 건</span></div>
+                    </div>
+
+                    <!-- 경비 내역 테이블 -->
+                    <div class="mt-6 overflow-x-auto">
+                        <table class="w-full text-left border-collapse border border-slate-300 text-xs">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-300 text-slate-700 select-none">
+                                    <th class="p-2 border-r border-slate-300 text-center font-bold w-10">No</th>
+                                    <th onclick="toggleSort('date')" class="p-2 border-r border-slate-300 text-center font-bold w-28 cursor-pointer hover:bg-slate-200 transition">
+                                        일자 <span id="sort-icon-date" class="ml-1 text-[10px] text-slate-400"></span>
+                                    </th>
+                                    <th class="p-2 border-r border-slate-300 text-center font-bold w-18">구분</th>
+                                    <th class="p-2 border-r border-slate-300 font-bold w-32">사용처 (가맹점)</th>
+                                    <th onclick="toggleSort('amount')" class="p-2 border-r border-slate-300 text-right font-bold w-24 cursor-pointer hover:bg-slate-200 transition">
+                                        금액 (원) <span id="sort-icon-amount" class="ml-1 text-[10px] text-slate-400"></span>
+                                    </th>
+                                    <th class="p-2 border-r border-slate-300 text-center font-bold w-28">결제구분 / 정보</th>
+                                    <th class="p-2 border-r border-slate-300 font-bold">비고</th>
+                                    <th class="p-2 font-bold w-16 text-center no-print">관리</th>
+                                </tr>
+                            </thead>
+                            <tbody id="expense-tbody"></tbody>
+                            <tfoot>
+                                <tr class="bg-indigo-50 font-bold text-indigo-900 border-t-2 border-indigo-200">
+                                    <td colspan="4" class="p-2.5 border-r border-slate-300 text-center">전체 합계 금액</td>
+                                    <td id="total-amount-display" class="p-2.5 border-r border-slate-300 text-right text-sm">0원</td>
+                                    <td colspan="2" class="p-2.5 border-r border-slate-300 text-slate-500 font-normal">한글: <span id="total-amount-ko" class="font-bold text-indigo-900">영원</span></td>
+                                    <td class="p-2.5 no-print"></td>
+                                </tr>
+                                <tr class="bg-slate-100 text-slate-700 text-[11px] font-semibold border-t border-slate-300">
+                                    <td colspan="8" class="p-2 text-right">
+                                        <div class="flex justify-end space-x-6">
+                                            <span><i class="fa-solid fa-credit-card text-indigo-600 mr-1"></i>법인카드 정산계: <span class="text-slate-900 font-bold font-mono">${formatNumber(corpAmountSum)}원</span></span>
+                                            <span class="text-slate-300">|</span>
+                                            <span><i class="fa-solid fa-hand-holding-dollar text-amber-600 mr-1"></i>개인 환급액 청구계: <span class="text-amber-700 font-bold font-mono">${formatNumber(personalAmountSum)}원</span></span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    
+                    <!-- 실무 마스터: 개인별 환급 계좌 일괄 송금 요약표 -->
+                    <div id="refund-summary-box" class="mt-6 border border-slate-300 rounded-lg p-3 bg-slate-50"></div>
+                `;
+            } else {
+                // 실무 고도화: '지출결의서' 양식 그리기
+                printWrapper.innerHTML = `
+                    <div class="flex justify-between items-start border-b-2 border-slate-800 pb-4">
+                        <div>
+                            <h2 class="text-2.5xl md:text-3xl font-black tracking-widest text-slate-800">지 출 결 의 서</h2>
+                            <p class="text-xs text-slate-500 mt-1">품의 목적 지출 및 현장 회계 기안서 (개인 실비 포함)</p>
+                        </div>
+                        
+                        <!-- 결재란 -->
+                        <div class="flex border border-slate-400 text-center text-xs text-slate-700 bg-white">
+                            <div class="w-10 bg-slate-100 flex items-center justify-center font-bold border-r border-slate-400 p-1">결<br>재</div>
+                            <div class="w-16 border-r border-slate-400">
+                                <div class="bg-slate-50 py-0.5 border-b border-slate-400 font-medium">담당</div>
+                                <div class="h-10"></div>
+                            </div>
+                            <div class="w-16 border-r border-slate-400">
+                                <div class="bg-slate-50 py-0.5 border-b border-slate-400 font-medium">검토</div>
+                                <div class="h-10"></div>
+                            </div>
+                            <div class="w-16">
+                                <div class="bg-slate-50 py-0.5 border-b border-slate-400 font-medium">승인</div>
+                                <div class="h-10"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 border border-slate-400 text-xs mt-4">
+                        <div class="p-2 border-r border-b border-slate-400 bg-slate-50 font-bold">기안 부서 / 현장</div>
+                        <div class="p-2 border-b border-slate-400" id="view-site">${document.getElementById('site-name').value || '미정'}</div>
+                        <div class="p-2 border-r border-b border-slate-400 bg-slate-50 font-bold">기안 회사</div>
+                        <div class="p-2 border-b border-slate-400" id="view-company">${document.getElementById('company-name').value || '미정'}</div>
+                        <div class="p-2 border-r border-slate-400 bg-slate-50 font-bold">결의 금액</div>
+                        <div class="p-2 font-bold text-indigo-900" id="resolution-total-text">0원</div>
+                        <div class="p-2 border-l border-r border-slate-400 bg-slate-50 font-bold">정산 대상 월</div>
+                        <div class="p-2" id="view-period">${targetYear}년 ${targetMonth}월 정산분</div>
+                    </div>
+
+                    <!-- 세부 결제방식 요약 -->
+                    <div class="mt-2 text-right text-[10px] text-slate-500">
+                        * 법인카드: <strong>${formatNumber(corpAmountSum)}원</strong> / 개인환급: <strong class="text-amber-700">${formatNumber(personalAmountSum)}원</strong>
+                    </div>
+
+                    <p class="text-xs font-bold text-slate-600 mt-4 mb-2"><i class="fa-solid fa-list-check"></i> 세부 지출 정산 목록</p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse border border-slate-300 text-[11px]">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-300 text-slate-700 select-none">
+                                    <th class="p-2 border-r border-slate-300 text-center font-bold w-10">No</th>
+                                    <th class="p-2 border-r border-slate-300 text-center font-bold w-24">지출일자</th>
+                                    <th class="p-2 border-r border-slate-300 font-bold w-20">계정과목</th>
+                                    <th class="p-2 border-r border-slate-300 font-bold w-32">지출처 (가맹점)</th>
+                                    <th class="p-2 border-r border-slate-300 text-right font-bold w-24">정산금액</th>
+                                    <th class="p-2 border-r border-slate-300 text-center font-bold w-28">결제방식/정보</th>
+                                    <th class="p-2 border-r border-slate-300 font-bold">적요 및 비고</th>
+                                    <th class="p-2 font-bold w-12 text-center no-print">관리</th>
+                                </tr>
+                            </thead>
+                            <tbody id="expense-tbody"></tbody>
+                            <tfoot>
+                                <tr class="bg-slate-100 font-bold text-slate-800 border-t-2 border-slate-300">
+                                    <td colspan="4" class="p-2 border-r border-slate-300 text-center">지출 금액 합계</td>
+                                    <td id="total-amount-display" class="p-2 border-r border-slate-300 text-right">0원</td>
+                                    <td colspan="3" class="p-2 text-slate-500 font-normal">일금 <span id="total-amount-ko" class="font-bold text-slate-800">영원</span></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- 지출결의서용 개인 송금 내역 블록 -->
+                    <div id="refund-summary-box" class="mt-6 border border-slate-300 rounded-lg p-3 bg-slate-50"></div>
+                `;
+            }
+
+            const tbody = document.getElementById('expense-tbody');
+
+            if (!tbody) {
+                console.error("expense-tbody 요소를 로드할 수 없습니다.");
+                return;
+            }
+
+            tbody.innerHTML = '';
+            updateSortIcons();
+
+            if (filteredExpenses.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="p-6 text-center text-slate-400 italic">이번 정산 연월에 해당하는 등록 경비가 없습니다.</td>
+                    </tr>
+                `;
+            } else {
+                filteredExpenses.forEach((item, index) => {
+                    const tr = document.createElement('tr');
+                    tr.className = "border-b border-slate-200 hover:bg-slate-50 transition text-xs";
+                    
+                    renderedCount++;
+
+                    // 결제 구분 텍스트 및 배지 처리
+                    let payTypeBadgeHtml = '';
+                    if (item.payType === 'personal') {
+                        payTypeBadgeHtml = `<span class="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[10px] font-bold" title="${item.account || '계좌 미지정'}"><i class="fa-solid fa-user mr-0.5"></i>개인(${item.person || '미기입'})</span>`;
+                    } else {
+                        payTypeBadgeHtml = `<span class="bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px] font-bold"><i class="fa-solid fa-credit-card mr-0.5"></i>법인(*${item.card || '법인'})</span>`;
+                    }
+
+                    if (currentFormLayout === 'report') {
+                        tr.innerHTML = `
+                            <td class="p-2 border-r border-slate-300 text-center font-semibold text-slate-600">${index + 1}</td>
+                            <td class="p-2 border-r border-slate-300 text-center text-slate-600 font-mono">${item.date}</td>
+                            <td class="p-2 border-r border-slate-300 text-center">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${getCategoryBadgeClass(item.category)}">
+                                    ${item.category}
+                                </span>
+                            </td>
+                            <td class="p-2 border-r border-slate-300 font-semibold text-slate-800">${item.merchant}</td>
+                            <td class="p-2 border-r border-slate-300 text-right font-semibold text-slate-800 font-mono">${formatNumber(item.amount)}</td>
+                            <td class="p-2 border-r border-slate-300 text-center">${payTypeBadgeHtml}</td>
+                            <td class="p-2 border-r border-slate-300 text-slate-500">${item.note || '-'}</td>
+                            <td class="p-2 text-center no-print flex justify-center space-x-1.5">
+                                <button onclick="editExpense(${expenses.indexOf(item)})" class="text-indigo-600 hover:text-indigo-900 p-1" title="수정">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                <button onclick="confirmDelete(${expenses.indexOf(item)})" class="text-red-500 hover:text-red-700 p-1" title="삭제">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </td>
+                        `;
+                    } else {
+                        // 결의서용 행 구성
+                        tr.innerHTML = `
+                            <td class="p-2 border-r border-slate-300 text-center font-semibold text-slate-600">${index + 1}</td>
+                            <td class="p-2 border-r border-slate-300 text-center font-mono text-slate-600">${item.date}</td>
+                            <td class="p-2 border-r border-slate-300 text-slate-700 font-medium">${item.category}</td>
+                            <td class="p-2 border-r border-slate-300 font-semibold text-slate-800">${item.merchant}</td>
+                            <td class="p-2 border-r border-slate-300 text-right font-semibold font-mono text-slate-800">${formatNumber(item.amount)}</td>
+                            <td class="p-2 border-r border-slate-300 text-center">${payTypeBadgeHtml}</td>
+                            <td class="p-2 border-r border-slate-300 text-slate-500 text-[10px]">${item.note || '-'}</td>
+                            <td class="p-2 text-center no-print flex justify-center space-x-1.5">
+                                <button onclick="editExpense(${expenses.indexOf(item)})" class="text-indigo-600 hover:text-indigo-900 p-0.5" title="수정">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                            </td>
+                        `;
+                    }
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // 합계 및 통계 갱신
+            const totalDisplay = document.getElementById('total-amount-display');
+            const totalKo = document.getElementById('total-amount-ko');
+            const resolutionText = document.getElementById('resolution-total-text');
+            const viewCountText = document.getElementById('view-count');
+
+            if (totalDisplay) totalDisplay.innerHTML = `<span class="text-[10px] text-slate-400 mr-1 font-normal">￦</span>${formatNumber(totalAmount)}`;
+            if (totalKo) totalKo.textContent = numToKorean(totalAmount) + " 원정";
+            if (resolutionText) {
+                resolutionText.innerHTML = `일금 ${numToKorean(totalAmount)} 원정 (\\ ${formatNumber(totalAmount)}) <br><span class="text-[11px] font-normal text-slate-500">(법인카드: ${formatNumber(corpAmountSum)}원 / 개인 환급: ${formatNumber(personalAmountSum)}원)</span>`;
+            }
+            if (viewCountText) viewCountText.textContent = `${renderedCount} 건`;
+
+            // 개인 송금 환급처 요약 렌더링
+            renderPersonalRefundSummary(personalSummary);
+
+            // 분석 패널 및 기안 대비 분석 그래프 업데이트 (실시간 필터링된 배열 기준 계산으로 고침)
+            renderCategoryStatistics(filteredExpenses);
+            updateBudgetProgress(totalAmount);
+        }
+
+        // 개인별 환급계좌 정산 명세서 테이블 렌더링
+        function renderPersonalRefundSummary(summary) {
+            const summaryBox = document.getElementById('refund-summary-box');
+            if (!summaryBox) return;
+
+            const summaryKeys = Object.keys(summary);
+            if (summaryKeys.length === 0) {
+                summaryBox.classList.add('hidden');
+                return;
+            }
+
+            summaryBox.classList.remove('hidden');
+            let innerHtml = `
+                <h4 class="text-xs font-bold text-slate-700 mb-2.5 flex items-center">
+                    <i class="fa-solid fa-wallet text-amber-600 mr-1.5"></i> 개인별 환급 송금 명세 (입금 대상 목록)
+                </h4>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-[11px] border border-slate-200">
+                        <thead>
+                            <tr class="bg-slate-100 border-b border-slate-200 text-slate-600">
+                                <th class="p-2 font-bold w-1/4">대상자 성명</th>
+                                <th class="p-2 font-bold w-2/4">지정 환급 계좌 정보</th>
+                                <th class="p-2 font-bold text-right w-1/4">환급 대상금액</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            summaryKeys.forEach(name => {
+                const info = summary[name];
+                innerHtml += `
+                    <tr class="border-b border-slate-200 bg-white">
+                        <td class="p-2 font-semibold text-slate-800">${name}</td>
+                        <td class="p-2 text-slate-500 font-mono">${info.account}</td>
+                        <td class="p-2 text-right font-bold text-slate-800 font-mono">${formatNumber(info.amount)}원</td>
+                    </tr>
+                `;
+            });
+
+            innerHtml += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            summaryBox.innerHTML = innerHtml;
+        }
+
+        // 당월 목표 예산 소진율 시각적 처리 및 검증
+        function handleBudgetChange() {
+            saveDataToLocalStorage();
+            renderExpenses();
+        }
+
+        // 당월 목표 예산 소진율 인디케이터 갱신
+        function updateBudgetProgress(currentTotal) {
+            const budgetInput = document.getElementById('monthly-budget');
+            let budgetVal = parseInt(budgetInput.value) || 0;
+            
+            if (budgetVal <= 0) {
+                budgetVal = 1; // 0 나누기 방지
+            }
+
+            const percentage = Math.round((currentTotal / budgetVal) * 100);
+            const progressBar = document.getElementById('budget-progress-bar');
+            const progressText = document.getElementById('budget-percentage-text');
+            const statusBadge = document.getElementById('budget-status-badge');
+
+            if (progressBar) progressBar.style.width = `${Math.min(percentage, 100)}%`;
+            if (progressText) progressText.textContent = `${percentage}% (${formatNumber(currentTotal)}원 / ${formatNumber(budgetVal)}원)`;
+
+            if (statusBadge) {
+                if (percentage >= 100) {
+                    progressBar.className = "bg-red-600 h-full rounded-full transition-all duration-300";
+                    statusBadge.textContent = "예산 초과 경고!";
+                    statusBadge.className = "text-[10px] px-2 py-0.5 rounded-full font-bold bg-red-100 text-red-800 animate-pulse";
+                } else if (percentage >= 80) {
+                    progressBar.className = "bg-orange-500 h-full rounded-full transition-all duration-300";
+                    statusBadge.textContent = "소진 임박 (80% 이상)";
+                    statusBadge.className = "text-[10px] px-2 py-0.5 rounded-full font-bold bg-orange-100 text-orange-800";
+                } else {
+                    progressBar.className = "bg-indigo-600 h-full rounded-full transition-all duration-300";
+                    statusBadge.textContent = "예산 안전";
+                    statusBadge.className = "text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800";
+                }
+            }
+        }
+
+        // 계정과목 지출 현황 미니통계 바 시각화 (filteredExpenses 기반 실시간 계산 처리)
+        function renderCategoryStatistics(targetExpenses) {
+            const statsContainer = document.getElementById('stats-bars');
+            if (!statsContainer) return;
+            statsContainer.innerHTML = '';
+
+            const categories = ["식대", "소모품비", "여비교통비", "회의비"];
+            const categorySums = {};
+            let totalSum = 0;
+
+            categories.forEach(c => categorySums[c] = 0);
+            
+            // 전체가 아닌 필터링된 배열(targetExpenses)을 분석 소스로 타겟팅
+            const listToAnalyze = targetExpenses || expenses;
+
+            listToAnalyze.forEach(item => {
+                if (categories.includes(item.category)) {
+                    categorySums[item.category] += item.amount;
+                } else {
+                    if (!categorySums["기타"]) categorySums["기타"] = 0;
+                    categorySums["기타"] += item.amount;
+                }
+                totalSum += item.amount;
+            });
+
+            const allActiveCategories = Object.keys(categorySums);
+
+            allActiveCategories.forEach(cat => {
+                const sum = categorySums[cat];
+                const percentage = totalSum > 0 ? Math.round((sum / totalSum) * 100) : 0;
+                
+                if (sum > 0) {
+                    const card = document.createElement('div');
+                    card.className = "bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col justify-between";
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center font-bold mb-1">
+                            <span class="text-slate-600">${cat}</span>
+                            <span class="text-indigo-600">${percentage}%</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mb-1">
+                            <div class="bg-indigo-600 h-full rounded-full" style="width: ${percentage}%"></div>
+                        </div>
+                        <span class="text-right text-[10px] font-semibold text-slate-400">${formatNumber(sum)}원</span>
+                    `;
+                    statsContainer.appendChild(card);
+                }
+            });
+
+            if (statsContainer.children.length === 0) {
+                statsContainer.innerHTML = `<span class="col-span-4 text-center py-2 text-slate-400 italic">지출 내역을 추가하시면 지출 비율 분석이 제공됩니다.</span>`;
+            }
+        }
+
+        // 카테고리별 테마 배지 반환
+        function getCategoryBadgeClass(category) {
+            switch(category) {
+                case '식대': return 'bg-orange-50 text-orange-700 border border-orange-200';
+                case '소모품비': return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+                case '여비교통비': return 'bg-blue-50 text-blue-700 border border-blue-200';
+                case '지급임차료': return 'bg-purple-50 text-purple-700 border border-purple-200';
+                case '도서인쇄비': return 'bg-yellow-50 text-yellow-700 border border-yellow-200';
+                case '회의비': return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+                case '복리후생비': return 'bg-pink-50 text-pink-700 border border-pink-200';
+                default: return 'bg-slate-50 text-slate-700 border border-slate-200';
+            }
+        }
+
+        // ================= 정산 아카이브 관리 시스템 (보관함 기능) =================
+
+        // 보관함 목록 로드 및 셀렉터 렌더링
+        function loadArchivesList() {
+            const savedArchives = localStorage.getItem('site_expenses_pro_archives');
+            if (savedArchives) {
+                try {
+                    archives = JSON.parse(savedArchives);
+                } catch(e) {
+                    archives = [];
+                }
+            }
+
+            const selector = document.getElementById('archive-selector');
+            selector.innerHTML = '';
+
+            if (archives.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = "";
+                opt.textContent = "-- 보관함이 비어있습니다 --";
+                selector.appendChild(opt);
+            } else {
+                const optDefault = document.createElement('option');
+                optDefault.value = "";
+                optDefault.textContent = `-- 보관함 문서 선택 (${archives.length}건) --`;
+                selector.appendChild(optDefault);
+
+                // 최근 저장순 정렬
+                archives.forEach((arc) => {
+                    const opt = document.createElement('option');
+                    opt.value = arc.id;
+                    opt.textContent = `[${arc.month}월분] ${arc.site} (${arc.expensesCount}건)`;
+                    selector.appendChild(opt);
+                });
+            }
+        }
+
+        // 현재 기입 내용을 정산 아카이브 보관함에 마감 저장
+        function saveCurrentToArchive() {
+            const company = document.getElementById('company-name').value;
+            const site = document.getElementById('site-name').value;
+            const year = document.getElementById('target-year').value;
+            const month = document.getElementById('target-month').value;
+            const budget = document.getElementById('monthly-budget').value;
+
+            if (!site.trim()) {
+                showToast("현장명을 입력해야 보관함 등록이 가능합니다.");
+                return;
+            }
+
+            const archiveId = `${site}_${year}_${month}`;
+            const existingIdx = archives.findIndex(arc => arc.id === archiveId);
+
+            const newArchive = {
+                id: archiveId,
+                company,
+                site,
+                year,
+                month,
+                budget,
+                expenses: [...expenses],
+                expensesCount: expenses.length,
+                updatedAt: new Date().toISOString()
+            };
+
+            const saveProcess = () => {
+                if (existingIdx > -1) {
+                    archives[existingIdx] = newArchive;
+                } else {
+                    archives.push(newArchive);
+                }
+                localStorage.setItem('site_expenses_pro_archives', JSON.stringify(archives));
+                loadArchivesList();
+                showToast(`[${month}월분] ${site} 정산서가 보관함에 안전하게 마감 저장되었습니다.`);
+            };
+
+            if (existingIdx > -1) {
+                showCustomConfirm(
+                    "보관 내용 덮어쓰기",
+                    `이미 [${month}월분] ${site} 정산 자료가 보관함에 존재합니다. 기존 자료를 덮어쓰시겠습니까?`,
+                    false,
+                    saveProcess
+                );
+            } else {
+                saveProcess();
+            }
+        }
+
+        // 보관함 셀렉터에서 특정 정산 내역 로드
+        function loadSelectedArchive() {
+            const selector = document.getElementById('archive-selector');
+            const archiveId = selector.value;
+            if (!archiveId) return;
+
+            const selected = archives.find(arc => arc.id === archiveId);
+            if (selected) {
+                showCustomConfirm(
+                    "정산서 전환 로드",
+                    `선택하신 [${selected.month}월분] ${selected.site} 정산 문서로 전환하시겠습니까? (현재 작성 중이던 임시 데이터는 교체됩니다)`,
+                    false,
+                    () => {
+                        document.getElementById('company-name').value = selected.company || '';
+                        document.getElementById('site-name').value = selected.site || '';
+                        document.getElementById('target-year').value = selected.year || '2026';
+                        document.getElementById('target-month').value = selected.month || '06';
+                        document.getElementById('monthly-budget').value = selected.budget || '1000000';
+
+                        // 양방향 바인딩 트리거
+                        const eventChange = new Event('change');
+                        const eventInput = new Event('input');
+                        document.getElementById('company-name').dispatchEvent(eventInput);
+                        document.getElementById('target-year').dispatchEvent(eventChange);
+
+                        expenses = selected.expenses || [];
+                        renderExpenses();
+                        saveDataToLocalStorage();
+                        showToast(`보관함에서 [${selected.month}월분] ${selected.site} 문서를 성공적으로 불러왔습니다.`);
+                    }
+                );
+            }
+        }
+
+        // ================= 커스텀 모달 제어 시스템 (alert, confirm 대체) =================
+
+        let activeConfirmAction = null;
+
+        function showCustomConfirm(title, message, isDanger, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            const modalTitle = document.getElementById('confirm-modal-title');
+            const modalMessage = document.getElementById('confirm-modal-message');
+            const modalIcon = document.getElementById('confirm-modal-icon');
+            const btnOk = document.getElementById('confirm-modal-btn-ok');
+            const btnCancel = document.getElementById('confirm-modal-btn-cancel');
+
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            
+            if (isDanger) {
+                modalIcon.className = "fa-solid fa-circle-exclamation text-red-600";
+                btnOk.className = "px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition";
+            } else {
+                modalIcon.className = "fa-solid fa-circle-question text-indigo-600";
+                btnOk.className = "px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition";
+            }
+
+            activeConfirmAction = onConfirm;
+            modal.classList.remove('hidden');
+
+            const handleOk = () => {
+                if (activeConfirmAction) activeConfirmAction();
+                closeConfirmModal();
+            };
+
+            const handleCancel = () => {
+                closeConfirmModal();
+            };
+
+            // 이벤트 리스너 재정의
+            btnOk.replaceWith(btnOk.cloneNode(true));
+            btnCancel.replaceWith(btnCancel.cloneNode(true));
+
+            document.getElementById('confirm-modal-btn-ok').addEventListener('click', handleOk);
+            document.getElementById('confirm-modal-btn-cancel').addEventListener('click', handleCancel);
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            activeConfirmAction = null;
+        }
+
+        // 개별 내역 삭제 확인
+        function confirmDelete(index) {
+            showCustomConfirm(
+                "내역 삭제 확인",
+                `선택하신 No.${index + 1} 경비 내역을 목록에서 정말로 삭제하시겠습니까?`,
+                true,
+                () => {
+                    expenses.splice(index, 1);
+                    renderExpenses();
+                    resetForm();
+                    saveDataToLocalStorage();
+                    showToast("내역이 영구 삭제되었습니다.");
+                }
+            );
+        }
+
+        // 전체 삭제 확인
+        function confirmClearAll() {
+            showCustomConfirm(
+                "전체 지우기 경고",
+                "등록된 이번 정산월의 모든 지출 내역이 초기화됩니다. 이 작업은 되돌릴 수 없습니다. 계속하시겠습니까?",
+                true,
+                () => {
+                    expenses = [];
+                    renderExpenses();
+                    resetForm();
+                    saveDataToLocalStorage();
+                    showToast("모든 경비 사용 내역이 초기화되었습니다.");
+                }
+            );
+        }
+
+        // ================= 엑셀 일괄 등록 모달 제어 =================
+
+        function openExcelPasteModal() {
+            document.getElementById('excel-paste-textarea').value = '';
+            document.getElementById('excel-paste-modal').classList.remove('hidden');
+        }
+
+        function closeExcelPasteModal() {
+            document.getElementById('excel-paste-modal').classList.add('hidden');
+        }
+
+        // 복사 붙여넣은 엑셀 데이터 분석 및 다중 처리
+        function processExcelPaste() {
+            const rawText = document.getElementById('excel-paste-textarea').value.trim();
+            if (!rawText) {
+                showToast("텍스트 데이터가 비어있습니다.");
+                return;
+            }
+
+            const rows = rawText.split('\n');
+            let successCount = 0;
+            let errorCount = 0;
+
+            rows.forEach(row => {
+                const cols = row.split(/\t/);
+                if (cols.length >= 4) {
+                    const date = cols[0].trim();
+                    const category = cols[1].trim();
+                    const merchant = cols[2].trim();
+                    const amount = parseInt(cols[3].replace(/[^0-9]/g, '')); // 쉼표나 기호 제거 후 숫자 파싱
+                    const card = cols[4] ? cols[4].trim() : '';
+                    const note = cols[5] ? cols[5].trim() : '';
+                    
+                    // 결제 구분 판단
+                    const payTypeStr = cols[6] ? cols[6].trim() : '법인';
+                    const payType = (payTypeStr.includes('개인') || payTypeStr.includes('환급')) ? 'personal' : 'corp';
+                    const person = cols[7] ? cols[7].trim() : '';
+                    const account = cols[8] ? cols[8].trim() : '';
+
+                    if (date.match(/^\d{4}-\d{2}-\d{2}$/) && !isNaN(amount)) {
+                        expenses.push({
+                            date,
+                            category: validateCategory(category),
+                            merchant,
+                            amount,
+                            payType,
+                            card: payType === 'corp' ? card : '',
+                            person: payType === 'personal' ? person : '',
+                            account: payType === 'personal' ? account : '',
+                            note,
+                            receipt: '', // 엑셀 등록 시 영수증은 공란 처리 후 나중에 개별 편집 가능
+                            rotation: 0
+                        });
+                        successCount++;
+                    } else {
+                        errorCount++;
+                    }
+                } else {
+                    errorCount++;
+                }
+            });
+
+            if (successCount > 0) {
+                renderExpenses();
+                saveDataToLocalStorage();
+                closeExcelPasteModal();
+                showToast(`엑셀 파서 작동 완료: ${successCount}건이 일괄 등록되었습니다. (실패: ${errorCount}건)`);
+            } else {
+                showToast("올바른 양식의 데이터를 찾을 수 없었습니다. 줄바꿈과 탭 구분을 확인해 주세요.");
+            }
+        }
+
+        // 복사된 엑셀 한글 과목명을 세팅 범위 값으로 보정 변환
+        function validateCategory(cat) {
+            const list = ["식대", "소모품비", "여비교통비", "지급임차료", "도서인쇄비", "회의비", "복리후생비"];
+            const matched = list.find(item => item.includes(cat) || cat.includes(item));
+            return matched || "기타";
+        }
+
+        // ================= 로컬 데이터 영구 보관 메커니즘 =================
+
+        // 실무 편의: 로컬 스토리지에 자동 저장
+        function saveDataToLocalStorage() {
+            const state = {
+                company: document.getElementById('company-name').value,
+                site: document.getElementById('site-name').value,
+                year: document.getElementById('target-year').value,
+                month: document.getElementById('target-month').value,
+                budget: document.getElementById('monthly-budget').value,
+                expenses: expenses
+            };
+            localStorage.setItem('site_expenses_pro_state_v18', JSON.stringify(state));
+            
+            // 상태 표시 깜빡임 연출
+            const statusIndicator = document.getElementById('autosave-status');
+            if (statusIndicator) {
+                statusIndicator.innerHTML = `<i class="fa-solid fa-cloud-arrow-up mr-1 text-sky-400"></i> 변경 동기화 완료`;
+                setTimeout(() => {
+                    statusIndicator.innerHTML = `<i class="fa-solid fa-cloud-arrow-up mr-1 animate-pulse"></i> 실시간 자동저장`;
+                }, 1200);
+            }
+        }
+
+        // 앱 시작 시 로컬 저장소로부터 정보 복원
+        function loadSavedData() {
+            const saved = localStorage.getItem('site_expenses_pro_state_v18');
+            if (saved) {
+                try {
+                    const state = JSON.parse(saved);
+                    document.getElementById('company-name').value = state.company || '';
+                    document.getElementById('site-name').value = state.site || '';
+                    document.getElementById('target-year').value = state.year || '2026';
+                    document.getElementById('target-month').value = state.month || '06';
+                    document.getElementById('monthly-budget').value = state.budget || '1000000';
+
+                    // 메타 갱신 트리거
+                    const eventChange = new Event('change');
+                    const eventInput = new Event('input');
+                    document.getElementById('company-name').dispatchEvent(eventInput);
+                    document.getElementById('target-year').dispatchEvent(eventChange);
+
+                    expenses = state.expenses || [];
+                    updateSortIcons();
+                    renderExpenses();
+                    showToast("이전 작업 기록이 로컬 보관소에서 성공적으로 복원되었습니다.");
+                } catch(e) {
+                    console.error("데이터 복원 실패", e);
+                }
+            } else {
+                loadDemoData(); // 저장된 데이터가 없다면 기본 데모 로드
+            }
+        }
+
+        // 실무 편의: 인쇄하기 전 사전 클래스 정비
+        function triggerPrintWithOption() {
+            window.print();
+        }
+
+        // JSON 데이터로 수동 백업 파일 생성
+        function exportStateToJSON() {
+            if (expenses.length === 0) {
+                showToast("백업할 경비 내역이 없습니다.");
+                return;
+            }
+
+            const state = {
+                company: document.getElementById('company-name').value,
+                site: document.getElementById('site-name').value,
+                year: document.getElementById('target-year').value,
+                month: document.getElementById('target-month').value,
+                budget: document.getElementById('monthly-budget').value,
+                expenses: expenses
+            };
+
+            const jsonStr = JSON.stringify(state, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `경비백업_${state.site || '현장'}_${state.year}${state.month}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast("데이터 백업 파일(JSON) 다운로드가 완료되었습니다.");
+        }
+
+        // JSON 파일 복구
+        function importStateFromJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    
+                    if (imported && Array.isArray(imported.expenses)) {
+                        document.getElementById('company-name').value = imported.company || '';
+                        document.getElementById('site-name').value = imported.site || '';
+                        document.getElementById('target-year').value = imported.year || '2026';
+                        document.getElementById('target-month').value = imported.month || '06';
+                        document.getElementById('monthly-budget').value = imported.budget || '1000000';
+
+                        const eventChange = new Event('change');
+                        const eventInput = new Event('input');
+                        document.getElementById('company-name').dispatchEvent(eventInput);
+                        document.getElementById('target-year').dispatchEvent(eventChange);
+
+                        showCustomConfirm(
+                            "백업 파일 병합 확인",
+                            "기존 작성 데이터를 지우고 이 백업 파일로 덮어쓰시겠습니까? (아니오 선택 시 기존 목록 아래에 추가됩니다)",
+                            false,
+                            () => {
+                                expenses = imported.expenses;
+                                renderExpenses();
+                                saveDataToLocalStorage();
+                                showToast("데이터 덮어쓰기 복구가 완료되었습니다!");
+                            },
+                            () => {
+                                expenses = expenses.concat(imported.expenses);
+                                renderExpenses();
+                                saveDataToLocalStorage();
+                                showToast("기존 목록 뒤로 경비 내역을 병합했습니다.");
+                            }
+                        );
+                    } else {
+                        showToast("올바르지 않은 백업 파일 형식입니다.");
+                    }
+                } catch(err) {
+                    showToast("파일 분석 실패. 올바른 JSON 포맷인지 확인해 주세요.");
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // 샘플 데모 데이터 로드
+        function loadDemoData() {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            
+            const sampleReceiptSvg1 = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="150" height="200" viewBox="0 0 150 200"><rect width="100%" height="100%" fill="%23f8fafc"/><text x="50%" y="20%" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23475569" text-anchor="middle">[시골밥상 영수증]</text><line x1="10" y1="50" x2="140" y2="50" stroke="%23cbd5e1" stroke-dasharray="4"/><text x="15" y="80" font-family="sans-serif" font-size="9" fill="%2364748b">특근 식대(김과장 외 3명)</text><text x="15" y="110" font-family="sans-serif" font-size="12" font-weight="bold" fill="%230f172a">합계: 42,000원</text><text x="15" y="140" font-family="sans-serif" font-size="8" fill="%2394a3b8">승인: 2026-${month}-12</text><text x="15" y="155" font-family="sans-serif" font-size="8" fill="%2394a3b8">카드: 하나법인(4321)</text></svg>`;
+            const sampleReceiptSvg2 = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="150" height="200" viewBox="0 0 150 200"><rect width="100%" height="100%" fill="%23f8fafc"/><text x="50%" y="20%" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23475569" text-anchor="middle">[현대오일주유소]</text><line x1="10" y1="50" x2="140" y2="50" stroke="%23cbd5e1" stroke-dasharray="4"/><text x="15" y="80" font-family="sans-serif" font-size="9" fill="%2364748b">현장업무용 트럭 주유</text><text x="15" y="110" font-family="sans-serif" font-size="12" font-weight="bold" fill="%230f172a">합계: 75,000원</text><text x="15" y="140" font-family="sans-serif" font-size="8" fill="%2394a3b8">승인: 2026-${month}-15</text><text x="15" y="155" font-family="sans-serif" font-size="8" fill="%2394a3b8">카드: 하나법인(4321)</text></svg>`;
+
+            expenses = [
+                {
+                    date: `${year}-${month}-12`,
+                    category: '식대',
+                    merchant: '시골밥상 한식뷔페',
+                    amount: 42000,
+                    payType: 'corp',
+                    card: '4321',
+                    person: '',
+                    account: '',
+                    note: '[공급가: 38,182 / 세액: 3,818] 야간 긴급 타설작업자 저녁 식사',
+                    receipt: sampleReceiptSvg1,
+                    rotation: 0
+                },
+                {
+                    date: `${year}-${month}-15`,
+                    category: '여비교통비',
+                    merchant: '현대오일뱅크 신갈점',
+                    amount: 75000,
+                    payType: 'corp',
+                    card: '4321',
+                    person: '',
+                    account: '',
+                    note: '[공급가: 68,182 / 세액: 6,818] 업무용 1톤 화물트럭 유류 충전',
+                    receipt: sampleReceiptSvg2,
+                    rotation: 0
+                },
+                {
+                    date: `${year}-${month}-18`,
+                    category: '소모품비',
+                    merchant: '신갈철물건재',
+                    amount: 33000,
+                    payType: 'personal',
+                    card: '',
+                    person: '김대리',
+                    account: '신한 110-384-912201',
+                    note: '작업용 안전모 끈 및 결속선 구매 (현장 대리인 개인 지불)',
+                    receipt: '',
+                    rotation: 0
+                },
+                {
+                    date: `${year}-${month}-20`,
+                    category: '회의비',
+                    merchant: '스타벅스 신갈역점',
+                    amount: 18500,
+                    payType: 'personal',
+                    card: '',
+                    person: '박소장',
+                    account: '국민 407-21-0811902',
+                    note: '협력업체 미팅 음료 대금 (소장 개인 지불)',
+                    receipt: '',
+                    rotation: 0
+                }
+            ];
+
+            updateSortIcons();
+            renderExpenses();
+            resetForm();
+            saveDataToLocalStorage();
+            showToast("실제 사용 가능한 샘플 경비 데이터가 로드되었습니다.");
+        }
+
+        // 원화 단위 포맷
+        function formatNumber(num) {
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        // 숫자를 한글 금액으로 변환하는 함수
+        function numToKorean(num) {
+            if (num === 0) return '영';
+            const hanA = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+            const danA = ["", "십", "백", "천"];
+            const units = ["", "만", "억", "조"];
+            let result = "";
+            let str = num.toString();
+            
+            for (let i = 0; i < str.length; i++) {
+                let strNum = str.substring(str.length - 1 - i, str.length - i);
+                let checkNum = parseInt(strNum);
+                let danIndex = i % 4;
+                let unitIndex = Math.floor(i / 4);
+                
+                if (checkNum > 0) {
+                    let strHan = hanA[checkNum];
+                    if (danIndex > 0) {
+                        strHan += danA[danIndex];
+                    }
+                    result = strHan + result;
+                }
+                
+                if (danIndex === 0 && unitIndex > 0) {
+                    let sectionSum = 0;
+                    for (let j = 0; j < 4; j++) {
+                        let idx = str.length - 1 - (unitIndex * 4) + j;
+                        if (idx >= 0) {
+                            sectionSum += parseInt(str.substring(idx, idx + 1));
+                        }
+                    }
+                    if (sectionSum > 0) {
+                        result = units[unitIndex] + result;
+                    }
+                }
+            }
+            return result;
+        }
+
+        // CSV (Excel 호환) 다운로드 기능 (현재 필터링 및 월별 출력 적용된 상태 보존 내보내기)
+        function downloadCSV() {
+            const filterSearchVal = document.getElementById('filter-search').value.toLowerCase().trim();
+            const filterCategoryVal = document.getElementById('filter-category').value;
+            const filterPeriodVal = document.getElementById('filter-period-toggle').checked;
+            const targetYear = document.getElementById('target-year').value;
+            const targetMonth = document.getElementById('target-month').value;
+
+            const filteredExpenses = expenses.filter(item => {
+                const matchesCategory = filterCategoryVal === "" || item.category === filterCategoryVal;
+                const matchesSearch = filterSearchVal === "" || 
+                                     item.merchant.toLowerCase().includes(filterSearchVal) || 
+                                     (item.person && item.person.toLowerCase().includes(filterSearchVal)) ||
+                                     (item.note && item.note.toLowerCase().includes(filterSearchVal));
+                
+                let matchesPeriod = true;
+                if (filterPeriodVal) {
+                    const periodPrefix = `${targetYear}-${targetMonth}`;
+                    matchesPeriod = item.date.startsWith(periodPrefix);
+                }
+
+                return matchesCategory && matchesSearch && matchesPeriod;
+            });
+
+            if (filteredExpenses.length === 0) {
+                showToast("저장할 조건에 맞는 경비 내역이 존재하지 않습니다.");
+                return;
+            }
+
+            const company = document.getElementById('company-name').value;
+            const site = document.getElementById('site-name').value;
+
+            let csvContent = "\uFEFF";
+            csvContent += `현장 경비 사용 내역서 (법인 & 개인 통합) - 필터링 출력\n`;
+            csvContent += `회사명,${company},현장명,${site}\n`;
+            csvContent += `정산기간,${targetYear}년 ${targetMonth}월,출력 건수,${filteredExpenses.length}건\n\n`;
+            csvContent += "No,사용일자,구분,사용처(가맹점),금액,결제구분,지불정보/카드,지출자명,입금계좌,비고\n";
+
+            filteredExpenses.forEach((item, index) => {
+                const row = [
+                    index + 1,
+                    item.date,
+                    item.category,
+                    `"${item.merchant.replace(/"/g, '""')}"`,
+                    item.amount,
+                    item.payType === 'personal' ? '개인경비' : '법인카드',
+                    item.payType === 'personal' ? '' : item.card,
+                    item.payType === 'personal' ? item.person : '',
+                    item.payType === 'personal' ? `"${item.account}"` : '',
+                    `"${(item.note || '').replace(/"/g, '""')}"`
+                ];
+                csvContent += row.join(",") + "\n";
+            });
+
+            // 합산 결과 통계 행 추가
+            const total = filteredExpenses.reduce((sum, item) => sum + item.amount, 0);
+            const totalCorp = filteredExpenses.filter(i=>i.payType!=='personal').reduce((sum, item) => sum + item.amount, 0);
+            const totalPersonal = filteredExpenses.filter(i=>i.payType==='personal').reduce((sum, item) => sum + item.amount, 0);
+
+            csvContent += `\n법인카드 총계,,,,${totalCorp},,원정\n`;
+            csvContent += `개인청구 총계,,,,${totalPersonal},,원정\n`;
+            csvContent += `합계,,,,${total},,원정\n`;
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `경비내역서_통합_${targetYear}년${targetMonth}월_${site}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // 사용자 토스트 알림 표시
+        function showToast(message) {
+            const alertBox = document.getElementById('custom-alert');
+            const alertMsg = document.getElementById('alert-message');
+            alertMsg.textContent = message;
+            alertBox.classList.remove('opacity-0', 'pointer-events-none');
+            alertBox.classList.add('opacity-100');
+
+            setTimeout(() => {
+                alertBox.classList.remove('opacity-100');
+                alertBox.classList.add('opacity-0', 'pointer-events-none');
+            }, 3000);
+        }
+
+        // 첨부된 영수증 클릭 시 원본 크게보기 기능 (간단 팝업)
+        function viewLargeImage(base64Src) {
+            const modal = document.createElement('div');
+            modal.className = "fixed inset-0 bg-slate-900 bg-opacity-75 flex items-center justify-center z-50 p-4";
+            modal.onclick = () => modal.remove();
+            
+            const img = document.createElement('img');
+            img.src = base64Src;
+            img.className = "max-w-full max-h-[90vh] bg-white p-2 rounded shadow-2xl object-contain";
+            
+            modal.appendChild(img);
+            document.body.appendChild(modal);
+        }
+    </script>
+</body>
+</html>
